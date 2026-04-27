@@ -84,21 +84,56 @@ def nhash(key: bytes, initval: int) -> int:
         length -= 12
         i += 12
 
-    # Handle remaining bytes
-    if length > 0:
-        remaining = key[i:]
-        if len(remaining) >= 12: a = to_uint32(a + struct.unpack('<I', remaining[0:4])[0])
-        if len(remaining) >= 11: c = to_uint32(c + (remaining[10] << 16))
-        if len(remaining) >= 10: c = to_uint32(c + (remaining[9] << 8))
-        if len(remaining) >= 9:  c = to_uint32(c + remaining[8])
-        if len(remaining) >= 8:  b = to_uint32(b + struct.unpack('<I', remaining[4:8])[0])
-        if len(remaining) >= 7:  b = to_uint32(b + (remaining[6] << 16))
-        if len(remaining) >= 6:  b = to_uint32(b + (remaining[5] << 8))
-        if len(remaining) >= 5:  b = to_uint32(b + remaining[4])
-        if len(remaining) >= 4:  a = to_uint32(a + struct.unpack('<I', remaining[0:4])[0])
-        if len(remaining) >= 3:  a = to_uint32(a + (remaining[2] << 16))
-        if len(remaining) >= 2:  a = to_uint32(a + (remaining[1] << 8))
-        if len(remaining) >= 1:  a = to_uint32(a + remaining[0])
+    # Handle remaining bytes (each case is mutually exclusive, matching C switch/break)
+    remaining = key[i:]
+    n = len(remaining)
+    if n == 12:
+        c = to_uint32(c + struct.unpack('<I', remaining[8:12])[0])
+        b = to_uint32(b + struct.unpack('<I', remaining[4:8])[0])
+        a = to_uint32(a + struct.unpack('<I', remaining[0:4])[0])
+    elif n == 11:
+        c = to_uint32(c + (remaining[10] << 16))
+        c = to_uint32(c + (remaining[9] << 8))
+        c = to_uint32(c + remaining[8])
+        b = to_uint32(b + struct.unpack('<I', remaining[4:8])[0])
+        a = to_uint32(a + struct.unpack('<I', remaining[0:4])[0])
+    elif n == 10:
+        c = to_uint32(c + (remaining[9] << 8))
+        c = to_uint32(c + remaining[8])
+        b = to_uint32(b + struct.unpack('<I', remaining[4:8])[0])
+        a = to_uint32(a + struct.unpack('<I', remaining[0:4])[0])
+    elif n == 9:
+        c = to_uint32(c + remaining[8])
+        b = to_uint32(b + struct.unpack('<I', remaining[4:8])[0])
+        a = to_uint32(a + struct.unpack('<I', remaining[0:4])[0])
+    elif n == 8:
+        b = to_uint32(b + struct.unpack('<I', remaining[4:8])[0])
+        a = to_uint32(a + struct.unpack('<I', remaining[0:4])[0])
+    elif n == 7:
+        b = to_uint32(b + (remaining[6] << 16))
+        b = to_uint32(b + (remaining[5] << 8))
+        b = to_uint32(b + remaining[4])
+        a = to_uint32(a + struct.unpack('<I', remaining[0:4])[0])
+    elif n == 6:
+        b = to_uint32(b + (remaining[5] << 8))
+        b = to_uint32(b + remaining[4])
+        a = to_uint32(a + struct.unpack('<I', remaining[0:4])[0])
+    elif n == 5:
+        b = to_uint32(b + remaining[4])
+        a = to_uint32(a + struct.unpack('<I', remaining[0:4])[0])
+    elif n == 4:
+        a = to_uint32(a + struct.unpack('<I', remaining[0:4])[0])
+    elif n == 3:
+        a = to_uint32(a + (remaining[2] << 16))
+        a = to_uint32(a + (remaining[1] << 8))
+        a = to_uint32(a + remaining[0])
+    elif n == 2:
+        a = to_uint32(a + (remaining[1] << 8))
+        a = to_uint32(a + remaining[0])
+    elif n == 1:
+        a = to_uint32(a + remaining[0])
+    elif n == 0:
+        return c
 
     # final mix
     c = to_uint32(c ^ b); c = to_uint32(c - rot(b, 14))
@@ -809,8 +844,10 @@ class DigiModer:
         else:
             # Type 2 message
             slash_pos = call.index('/')
+            suffix = call[slash_pos + 1:].rstrip()
+            suffix_len = len(suffix)
 
-            if slash_pos + 2 < len(call) and (len(call) <= slash_pos + 2 or call[slash_pos + 2] == ' '):
+            if suffix_len == 1:
                 # Single character suffix
                 base_call = self.pad_callsign(call[:slash_pos])
                 n = self.wspr_code(base_call[0])
@@ -831,8 +868,8 @@ class DigiModer:
                 m = 60000 - 32768 + x
                 m = (m * 128) + power + 2 + 64
 
-            elif slash_pos + 3 < len(call) and (len(call) <= slash_pos + 3 or call[slash_pos + 3] == ' '):
-                # Two-digit suffix
+            elif suffix_len == 2:
+                # Two-digit numerical suffix
                 base_call = self.pad_callsign(call[:slash_pos])
                 n = self.wspr_code(base_call[0])
                 n = n * 36 + self.wspr_code(base_call[1])
